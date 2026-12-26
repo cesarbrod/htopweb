@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}htop — System Monitor{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='logobrodlink.png') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="{{ url_for('index') }}" class="brand">
+        <img src="{{ url_for('static', filename='logobrodlink.png') }}"
+             alt="htop" class="brand-logo-img" />
+        <div>
+          <div style="display: flex; align-items: baseline; gap: 0.4rem;">
+            <span>htop</span>
+          </div>
+          <span class="brand-subtitle">Web System Monitor</span>
+        </div>
+      </a>
+      <div class="nav-links">
+        <a href="{{ url_for('index') }}">Dashboard</a>
+        <span class="sep" style="color:var(--border);">·</span>
+        <a href="https://github.com/hishamhm/htop" target="_blank" rel="noopener">htop on GitHub</a>
+        <span class="sep" style="color:var(--border);">·</span>
+        <a href="https://github.com/cesarbrod/htopweb" target="_blank" rel="noopener">htopweb on GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash flash-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-brand">
+        <img src="{{ url_for('static', filename='logobrodlink.png') }}"
+             alt="htop" class="footer-logo-img" />
+        <span>htop web interface</span>
+      </div>
+      <div class="footer-tagline">Process &amp; system monitoring, beautified.</div>
+      <div style="margin-top: 0.5rem; font-size: 0.75rem;">
+        Data read live from <code>/proc</code> — the same sources htop uses.
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+{% block title %}htop — System Monitor{% endblock %}
+
+{% block content %}
+<h1>htop</h1>
+
+<!-- Per-CPU bars -->
+<div class="cpu-bars" id="cpu-bars">
+  {% for c in sys.cpus %}
+  <div class="cpu-bar">
+    <div class="cpu-label">{{ c.label }}</div>
+    <div class="cpu-pct">{{ "%.1f%%" % c.pct }}</div>
+    <div class="cpu-meter-wrap">
+      <div class="cpu-meter-fill
+        {% if c.pct < 40 %}low{% elif c.pct < 75 %}med{% else %}high{% endif %}
+        " style="width: {{ min(c.pct,100) }}%"></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Memory / Swap bars -->
+<div class="mem-swap">
+  <div class="mem-card">
+    <div class="mem-head">
+      <span class="mem-name">Mem</span>
+      <span class="mem-stat">{{ "%.1f%%" % sys.mem_pct }}</span>
+    </div>
+    <div class="mem-meter-wrap">
+      <div class="mem-meter-fill" style="width: {{ min(sys.mem_pct,100) }}%"></div>
+    </div>
+    <div style="font-family:var(--font-mono);font-size:.78rem;color:var(--muted);display:flex;justify-content:space-between;">
+      <span>{{ sys.mem_used }}</span>
+      <span>/ {{ sys.mem_total }}</span>
+    </div>
+  </div>
+  <div class="mem-card">
+    <div class="mem-head">
+      <span class="mem-name">Swp</span>
+      <span class="mem-stat">{{ "%.1f%%" % sys.swap_pct }}</span>
+    </div>
+    <div class="mem-meter-wrap">
+      <div class="mem-meter-fill" style="width: {{ min(sys.swap_pct,100) }}%"></div>
+    </div>
+    <div style="font-family:var(--font-mono);font-size:.78rem;color:var(--muted);display:flex;justify-content:space-between;">
+      <span>{{ sys.swap_used }}</span>
+      <span>/ {{ sys.swap_total }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Summary strip: Tasks / Load average / Uptime -->
+<div class="sys-strip">
+  <div class="sys-card">
+    <span class="sys-label">Tasks</span>
+    <span class="sys-value">{{ sys.tasks }}</span>
+  </div>
+  <div class="sys-card">
+    <span class="sys-label">Load average</span>
+    <span class="sys-value mono">{{ "%.2f" % sys.load1 }} / {{ "%.2f" % sys.load5 }} / {{ "%.2f" % sys.load15 }}</span>
+  </div>
+  <div class="sys-card">
+    <span class="sys-label">Uptime</span>
+    <span class="sys-value">{{ sys.uptime }}</span>
+  </div>
+</div>
+
+<!-- Toolbar -->
+<div class="toolbar">
+  <div class="toolbar-actions">
+    <button class="btn-action" id="refresh-btn" onclick="refreshNow()">Refresh</button>
+    <span class="auto-refresh" id="auto-refresh">Live <span class="dot"></span></span>
+  </div>
+</div>
+
+<!-- Search & Filter -->
+<div class="search-filter">
+  <div class="sf-row">
+    <label class="sf-label">Search</label>
+    <input type="search" id="search-input" placeholder="Search process name…" autocomplete="off" />
+    <div id="search-results" class="search-dropdown"></div>
+    <button class="sf-btn" id="search-clear" onclick="clearSearch()" title="Clear search">✕</button>
+  </div>
+  <div class="sf-row">
+    <label class="sf-label">Filter (REGEX)</label>
+    <input type="text" id="filter-input" placeholder="e.g. ^(python|node)" autocomplete="off" />
+    <button class="sf-btn" id="filter-clear" onclick="clearFilter()" title="Clear filter">✕</button>
+    <span class="sf-hint" id="filter-hint"></span>
+  </div>
+</div>
+
+<!-- Process table -->
+<div class="proc-table-wrap">
+  <table class="proc-table" id="proc-table">
+    <thead>
+      <tr>
+        <th class="pid"><a href="{{ url_for('index', sort='pid') }}" class="{% if sort=='pid' %}active{% endif %}">PID</a></th>
+        <th class="user"><a href="{{ url_for('index', sort='user') }}" class="{% if sort=='user' %}active{% endif %}">USER</a></th>
+        <th class="prio"><a href="{{ url_for('index', sort='pri') }}" class="{% if sort=='pri' %}active{% endif %}">PR</a></th>
+        <th class="nice"><a href="{{ url_for('index', sort='ni') }}" class="{% if sort=='ni' %}active{% endif %}">NI</a></th>
+        <th class="res"><a href="{{ url_for('index', sort='res') }}" class="{% if sort=='res' %}active{% endif %}">RES (MB)</a></th>
+        <th class="cpu"><a href="{{ url_for('index', sort='cpu') }}" class="{% if sort=='cpu' %}active{% endif %}">CPU %</a></th>
+        <th class="mem"><a href="{{ url_for('index', sort='mem') }}" class="{% if sort=='mem' %}active{% endif %}">MEM %</a></th>
+        <th class="time"><a href="{{ url_for('index', sort='time') }}" class="{% if sort=='time' %}active{% endif %}">TIME+</a></th>
+        <th class="threads"><a href="{{ url_for('index', sort='thr') }}" class="{% if sort=='thr' %}active{% endif %}">#TH</a></th>
+        <th class="cmd"><a href="{{ url_for('index', sort='cmd') }}" class="{% if sort=='cmd' %}active{% endif %}">COMMAND</a></th>
+      </tr>
+    </thead>
+    <tbody id="proc-rows">
+      {% for p in proc.processes %}
+      <tr>
+        <td class="pid">{{ p.pid }}</td>
+        <td class="user">{{ p.user }}</td>
+        <td class="prio">{{ p.pr }}</td>
+        <td class="nice">{{ p.ni }}</td>
+        <td class="res">{{ p.res }}</td>
+        <td class="cpu">
+          <div class="cpu-val">{{ "%.1f" % p.cpu }}</div>
+          <div class="cpu-meter"><div class="cpu-meter-fill" style="width: {{ min(p.cpu,100) }}%"></div></div>
+        </td>
+        <td class="mem">
+          <div class="mem-val">{{ "%.1f" % p.mem }}</div>
+          <div class="mem-meter"><div class="mem-meter-fill" style="width: {{ min(p.mem*10,100) }}%"></div></div>
+        </td>
+        <td class="time">{{ p.time }}</td>
+        <td class="threads">{{ p.threads }}</td>
+        <td class="cmd" title="{{ p.cmd }}">{{ p.cmd }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<p class="empty" style="margin-top:1rem">Showing up to 200 processes. Data read live from <code>/proc</code>.</p>
+
+<script>
+  const AUTO_MS = 2000;
+  let auto = true;
+  let currentFilterRx = null;
+  window.searchPid = null;
+
+  /* ── Filter (REGEX) ── */
+  const filterInput = document.getElementById('filter-input');
+  const filterHint = document.getElementById('filter-hint');
+
+  filterInput.addEventListener('input', (e) => {
+    const rxStr = e.target.value.trim();
+    filterHint.textContent = '';
+    if (!rxStr) {
+      currentFilterRx = null;
+      applyFilters();
+      return;
+    }
+    try {
+      currentFilterRx = new RegExp(rxStr);
+      applyFilters();
+    } catch (err) {
+      filterHint.textContent = 'Invalid REGEX';
+      filterHint.style.color = 'var(--error)';
+    }
+  });
+
+  function clearFilter() {
+    filterInput.value = '';
+    currentFilterRx = null;
+    filterHint.textContent = '';
+    applyFilters();
+  }
+
+  /* ── Apply combined search + filter ── */
+  function applyFilters() {
+    const rows = document.querySelectorAll('#proc-rows tr');
+    let visible = 0;
+    for (const tr of rows) {
+      const pidCell = tr.querySelector('.pid');
+      const cmdCell = tr.querySelector('.cmd');
+      if (!pidCell || !cmdCell) continue;
+
+      const pid = parseInt(pidCell.textContent, 10);
+      const cmd = cmdCell.textContent || '';
+      const name = cmd.split(' ')[0];
+
+      let show = true;
+      if (window.searchPid !== null && pid !== window.searchPid) show = false;
+      if (currentFilterRx && !currentFilterRx.test(name) && !currentFilterRx.test(cmd)) show = false;
+
+      tr.style.display = show ? '' : 'none';
+      if (show) visible++;
+    }
+    if (window.searchPid !== null || currentFilterRx) {
+      filterHint.textContent = visible + ' process(es) match';
+      filterHint.style.color = 'var(--muted)';
+    } else if (!filterHint.textContent) {
+      filterHint.textContent = '';
+    }
+  }
+
+  /* ── Search autocomplete ── */
+  const searchInput = document.getElementById('search-input');
+  const searchResults = document.getElementById('search-results');
+  let searchDebounce;
+
+  searchInput.addEventListener('input', (e) => {
+    const q = e.target.value.trim();
+    clearTimeout(searchDebounce);
+    if (!q) {
+      searchResults.innerHTML = '';
+      searchResults.style.display = 'none';
+      return;
+    }
+    searchDebounce = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+        const data = await res.json();
+        renderSearchResults(data.matches);
+      } catch (err) { console.error(err); }
+    }, 150);
+  });
+
+  function renderSearchResults(matches) {
+    searchResults.innerHTML = '';
+    if (!matches || matches.length === 0) {
+      searchResults.style.display = 'none';
+      return;
+    }
+    for (const m of matches) {
+      const item = document.createElement('div');
+      item.className = 'search-item';
+      item.textContent = m.pid + '  ' + m.name + '  (' + m.user + ')';
+      item.onclick = () => {
+        window.searchPid = m.pid;
+        searchInput.value = m.pid + '  ' + m.name;
+        searchResults.style.display = 'none';
+        applyFilters();
+      };
+      searchResults.appendChild(item);
+    }
+    searchResults.style.display = 'block';
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!searchResults.contains(e.target) && e.target !== searchInput) {
+      searchResults.style.display = 'none';
+    }
+  });
+
+  function clearSearch() {
+    searchInput.value = '';
+    window.searchPid = null;
+    searchResults.innerHTML = '';
+    searchResults.style.display = 'none';
+    applyFilters();
+  }
+
+  /* ── Render helpers ── */
+  async function refreshNow() {
+    const btn = document.getElementById('refresh-btn');
+    const old = btn.textContent;
+    btn.textContent = 'Refreshing…';
+    btn.disabled = true;
+    try {
+      const [statsRes, procRes] = await Promise.all([
+        fetch('/api/stats'),
+        fetch('/api/processes?sort=' + currentSort())
+      ]);
+      const stats = await statsRes.json();
+      const data = await procRes.json();
+      renderSystem(stats);
+      renderCpus(stats.cpus);
+      renderProcesses(data.processes);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      btn.textContent = old;
+      btn.disabled = false;
+    }
+  }
+
+  function renderSystem(s) { /* Tasks/Load/Uptime rendered server-side */ }
+
+  function renderCpus(list) {
+    const wrap = document.getElementById('cpu-bars');
+    wrap.innerHTML = '';
+    for (const c of list) {
+      const div = document.createElement('div');
+      div.className = 'cpu-bar';
+      let cls = c.pct < 40 ? 'low' : c.pct < 75 ? 'med' : 'high';
+      div.innerHTML =
+        '<div class="cpu-label">' + c.label + '</div>' +
+        '<div class="cpu-pct">' + c.pct.toFixed(1) + '%</div>' +
+        '<div class="cpu-meter-wrap"><div class="cpu-meter-fill ' + cls +
+        '" style="width:' + Math.min(c.pct,100) + '%"></div></div>';
+      wrap.appendChild(div);
+    }
+  }
+
+  function renderProcesses(list) {
+    const tbody = document.getElementById('proc-rows');
+    tbody.innerHTML = '';
+    for (const p of list) {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td class="pid">' + p.pid + '</td>' +
+        '<td class="user">' + p.user + '</td>' +
+        '<td class="prio">' + p.pr + '</td>' +
+        '<td class="nice">' + p.ni + '</td>' +
+        '<td class="res">' + p.res + '</td>' +
+        '<td class="cpu"><div class="cpu-val">' + p.cpu.toFixed(1) + '</div>' +
+        '<div class="cpu-meter"><div class="cpu-meter-fill" style="width:' + Math.min(p.cpu,100) + '%"></div></div></td>' +
+        '<td class="mem"><div class="mem-val">' + p.mem.toFixed(1) + '</div>' +
+        '<div class="mem-meter"><div class="mem-meter-fill" style="width:' + Math.min(p.mem*10,100) + '%"></div></div></td>' +
+        '<td class="time">' + p.time + '</td>' +
+        '<td class="threads">' + p.threads + '</td>' +
+        '<td class="cmd" title="' + p.cmd.replace(/"/g, '&quot;') + '">' + p.cmd + '</td>';
+      tbody.appendChild(tr);
+    }
+    applyFilters();
+  }
+
+  function currentSort() {
+    const m = location.href.match(/[?&]sort=([a-z]+)/);
+    return m ? m[1] : 'cpu';
+  }
+
+  function poll() {
+    if (!auto) return;
+    fetch('/api/processes?sort=' + currentSort())
+      .then(r => r.json())
+      .then(d => {
+        if (d.cpus) renderCpus(d.cpus);
+        renderProcesses(d.processes);
+      })
+      .catch(() => {})
+      .finally(() => setTimeout(poll, AUTO_MS));
+  }
+
+  setTimeout(poll, AUTO_MS);
+</script>
+{% endblock %}
